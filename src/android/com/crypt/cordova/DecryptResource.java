@@ -21,6 +21,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
+import java.util.regex.Pattern;
 
 import javax.crypto.Cipher;
 import javax.crypto.SecretKey;
@@ -43,6 +44,20 @@ public class DecryptResource extends CordovaPlugin {
         ".js",
         ".css",
     };
+
+    // 2026-12-31 Joy Ziteng https://github.com/joyziteng
+    // "encrypt specific file only": https://github.com/enricodente/cordova-plugin-crypt-file-android/issues/2
+    // `hooks/after_prepare.js` has been generating `INCLUDE_FILES` / `EXCLUDE_FILES`
+    // from the `<cryptfiles>` section of plugin.xml since the first commit, but the
+    // Java side never declared those fields, so the generated replacements matched
+    // nothing and the include/exclude regexes only ever affected the build-time
+    // encryption — never the runtime decryption. A file matched by `<include>` but
+    // not by the hardcoded extensions below was encrypted and then served as plain
+    // base64; a file matched by `<exclude>` stayed plaintext and then failed to
+    // decode. Both sides now share the same lists.
+    private static final String[] INCLUDE_FILES = new String[] { "\\.(htm|html|js|css)$" };
+
+    private static final String[] EXCLUDE_FILES = new String[] { };
 
     private String URL_PREFIX;
     private CordovaPluginPathHandler pathHandler;
@@ -182,6 +197,39 @@ public class DecryptResource extends CordovaPlugin {
     }
 
     private boolean isCryptFile(String path) {
+        // 2026-12-31 Joy Ziteng https://github.com/joyziteng
+        // See the INCLUDE_FILES comment above: when the plugin.xml provides
+        // include patterns they decide what is encrypted (with the exclude
+        // patterns vetoing); the hardcoded extension list remains as the
+        // fallback for projects that never customised <cryptfiles>.
+        if (INCLUDE_FILES.length > 0) {
+            boolean included = false;
+            for (String regex : INCLUDE_FILES) {
+                // `find()` rather than `matches()`: the hook tests the patterns
+                // with JavaScript's `RegExp.test()`, which is a search, and the
+                // patterns are written end-anchored (e.g. `\.(htm|html|js|css)$`)
+                // without a leading `^`. `String.matches()` would anchor both
+                // ends and never match a full asset path.
+                // The hook tests the path *with* its leading slash
+                // (`file.replace(wwwDir, '')`), while this side receives the
+                // normalised path without one, so both forms are tried.
+                if (Pattern.compile(regex).matcher(path).find()
+                        || Pattern.compile(regex).matcher("/" + path).find()) {
+                    included = true;
+                    break;
+                }
+            }
+            if (!included) {
+                return false;
+            }
+            for (String regex : EXCLUDE_FILES) {
+                if (Pattern.compile(regex).matcher(path).find()
+                        || Pattern.compile(regex).matcher("/" + path).find()) {
+                    return false;
+                }
+            }
+            return true;
+        }
         for (String extension : CRYPT_FILES) {
             if (path.endsWith(extension)) {
                 return true;
