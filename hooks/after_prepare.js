@@ -100,12 +100,27 @@ module.exports = function(context) {
         if (cryptfiles.length > 0) {
             cryptfiles[0]._children.forEach(function(elm) {
                 elm._children.filter(function(celm) {
-                    return celm.tag == 'file' && celm.attrib.regex && celm.attrib.regex.trim().length > 0;
+                    return celm.tag == 'file'
+                        && (((celm.attrib.regex || '').trim().length > 0)
+                            || ((celm.attrib.myfilename || '').trim().length > 0));
                 }).forEach(function(celm) {
+                    // 2026-12-31 Joy Ziteng https://github.com/joyziteng
+                    // "encrypt specific file only": https://github.com/enricodente/cordova-plugin-crypt-file-android/issues/2
+                    // The issue asked for `<file myfilename=".\www\myCode.js" />` support;
+                    // only the `regex` attribute was ever read, so the requested syntax
+                    // was silently ignored. An exact path is now accepted as well and
+                    // converted into an end-anchored regex.
+                    var pattern = (celm.attrib.regex || '').trim();
+                    if (pattern.length === 0) {
+                        var filePath = celm.attrib.myfilename.trim()
+                            .replace(/\\/g, '/')
+                            .replace(/^\.?\/?(www\/)?/, '');
+                        pattern = filePath.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '$';
+                    }
                     if (elm.tag == 'include') {
-                        include.push(celm.attrib.regex.trim());
+                        include.push(pattern);
                     } else if (elm.tag == 'exclude') {
-                        exclude.push(celm.attrib.regex.trim());
+                        exclude.push(pattern);
                     }
                 });
             })

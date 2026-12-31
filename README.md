@@ -99,6 +99,30 @@ You can specify the encryption file types by editing `plugin.xml`.
 
 Specify the target file types as a regular expression.
 
+### Encrypt one specific file
+
+Since the fix for [#2](https://github.com/enricodente/cordova-plugin-crypt-file-android/issues/2),
+an exact file path is accepted as well — the `regex` attribute is no longer the only
+one that counts:
+
+```xml
+<cryptfiles>
+    <include>
+        <file myfilename=".\www\myCode.js" />
+    </include>
+    <exclude>
+        <file myfilename=".\www\vendor.js" />
+    </exclude>
+</cryptfiles>
+```
+
+Backslashes and forward slashes are equivalent, and a leading `.\www\` or `www/`
+prefix is optional. The same applies to the runtime side: `DecryptResource.java`
+now receives the very same include/exclude lists the build hook uses
+(previously the generated `INCLUDE_FILES` / `EXCLUDE_FILES` replacements matched
+nothing, so a file encrypted by a custom `<include>` could be served back as
+plain base64, and an excluded file could fail to decode).
+
 
 ## Based on the original cordova-crypt-file created by tkyaji and PeterHdd fork
 
